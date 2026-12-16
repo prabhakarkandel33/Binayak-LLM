@@ -7,7 +7,7 @@ import tiktoken
 
 #GPT2 Parameters
 n_embeddings = 50257
-context_length = 1024
+context_length = 256 #temporary for sample training
 embed_dim = 768
 num_transformer_layers = 12
 num_attention_heads = 12
@@ -56,6 +56,27 @@ class BinayakArchitecture(nn.Module):
     def num_params(self):
         total_params = sum(p.numel() for p in self.parameters())
         return total_params
+
+
+    def summary(self):
+        print("\n\nBinayak LLM parameters\n\n")
+        print(f"Total params: {self.num_params()}")
+
+        transformer_weights = sum(p.numel() for p in self.transformer_blocks.parameters())
+
+        print(f"Total number of weights of one transfomer block: {int(transformer_weights/num_transformer_layers)}")
+
+        print(f"Total number of weights in final layer norm: {sum(p.numel() for p in self.layer_norm.parameters())}")
+
+        mha_weight = sum(p.numel() for p in self.transformer_blocks[0].mha.parameters())
+
+        print(f"Total no of weights in single multihead attention instance: {mha_weight}")
+
+
+        single_head_weight = int(mha_weight/num_attention_heads)
+
+        print(f"Total no of weights in a single attention head: {single_head_weight}")
+        
 
 
 class LayerNorm(nn.Module):
@@ -144,7 +165,7 @@ class Transformer(nn.Module):
 
 
 
-def generate_text(model,idx,max_new_tokens,context_size):
+def generate_text(model,idx,max_new_tokens,context_size,temprature=0.0,top_k=None,eos_id=None):
 
     #idx is (batch,n_tokens) array of indices in current context
     for _ in range(max_new_tokens):
@@ -156,13 +177,47 @@ def generate_text(model,idx,max_new_tokens,context_size):
 
 
         logits = logits[:, -1, :] #extract last vector
-        probs = torch.softmax(logits,dim=-1) # of shape (batch,vocab_size)
 
-        idx_next = torch.argmax(probs,dim=-1,keepdim=True) # extract the largest prob token
+        if top_k is not None:
+            top_logits, _ = torch.topk(logits,top_k)
+            min_val = top_logits[:,-1] #minimum val of top k i.e lowest among th higher
+            logits = torch.where(
+                    logits < min_val,
+                    torch.tensor(float('-inf')).to(logits.device),
+                    logits
+            ) #replace non topk values by -inf so softmax will normalize them to have 0 probability
 
+        if temprature > 0.0:
+            logits = logits/temprature
+            probs = torch.softmax(logits,dim=-1)
+            idx_next = torch.multinomial(probs,num_samples=1) #non deterministic probabilstic sampling
+        else:
+            idx_next = torch.argmax(logits,dim=-1,keepdim=True)
+
+
+        if idx_next == eos_id:
+            break #break if next token is <endoftext> or border token
+            
+
+        # extract the largest prob token id
+        # torch.argmax will always return index of the largest value since our last logit will be of size 1*len_vocab
+        # the argmax value will the index i.e entry representing id of tokens that was predicted since it was softmax it will be normalized so that most probable token id is extracted we can simply index that id for lookup for next token
+        
+        #torch.multinomal will sample as per distribution slightly non deterministic this coupled with top-k mask as well as temprature scaling will produce different outputs
         idx = torch.cat((idx,idx_next),dim=1) #append the current logit
 
     return idx
+
+
+def token_to_ids(tokenizer,token):
+    encoded = tokenizer.encode(token,allowed_special={"<|endoftext|>"})
+    return torch.tensor(encoded).unsqueeze(0) #adding a dimension
+
+
+def ids_to_tokens(tokenizer,ids):
+    flattened = ids.squeeze(0).tolist() #flatten the dimension to arrive at proper logit
+    return tokenizer.decode(flattened) #decode the ids back
+
 
 
 
@@ -170,21 +225,23 @@ if __name__ == "__main__":
     tokenizer = tiktoken.get_encoding("gpt2")
     
     start = "hello there"
-    encoded = tokenizer.encode(start)
-
-    encoded_tensor = torch.tensor(encoded).unsqueeze(0) #adds  a batch dimension to pass to network
 
     model = BinayakArchitecture()
+
+    model.summary()
+
+        
     model.eval() # dropout since we did inference
 
 
     out = generate_text(
         model=model,
-        idx=encoded_tensor,
+        idx=token_to_ids(tokenizer,start),
         max_new_tokens=6,
         context_size=context_length)
 
-   
-    decoded_text = tokenizer.decode(out.squeeze(0).tolist())
 
-    print(decoded_text)
+    print(ids_to_tokens(tokenizer,out))
+
+   
+
