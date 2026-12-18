@@ -9,14 +9,14 @@ import torch
 class SelfAttention(nn.Module):
 
 
-    def __init__(self,d_in,d_out):
+    def __init__(self,d_in,d_out,qkv_bias=False):
         
         super().__init__()
         self.d_in = d_in
         self.d_out = d_out
-        self.W_q = nn.Linear(d_in,d_out,bias=False) 
-        self.W_k = nn.Linear(d_in,d_out,bias=False)
-        self.W_v = nn.Linear(d_in,d_out,bias=False)
+        self.W_q = nn.Linear(d_in,d_out,bias=qkv_bias) 
+        self.W_k = nn.Linear(d_in,d_out,bias=qkv_bias)
+        self.W_v = nn.Linear(d_in,d_out,bias=qkv_bias)
 
 
 
@@ -37,8 +37,8 @@ class SelfAttention(nn.Module):
 
 class CausalAttention(SelfAttention):
 
-    def __init__(self,d_in,d_out,context_length,dropout):
-        super().__init__(d_in,d_out)
+    def __init__(self,d_in,d_out,context_length,dropout,qkv_bias=False):
+        super().__init__(d_in,d_out,qkv_bias=qkv_bias)
 
 
         self.dropout = nn.Dropout(dropout)
@@ -72,8 +72,8 @@ class CausalAttention(SelfAttention):
 class MultiHeadAttention(CausalAttention):
    
 
-    def __init__(self,d_in,d_out,context_length,dropout,num_heads):
-        super().__init__(d_in,d_out,context_length,dropout)
+    def __init__(self,d_in,d_out,context_length,dropout,num_heads,qkv_bias=False):
+        super().__init__(d_in,d_out,context_length,dropout,qkv_bias=qkv_bias)
         assert( d_out % num_heads == 0), "d must be divisible by num heads"
 
         self.num_heads = num_heads

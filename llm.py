@@ -6,33 +6,38 @@ import attn
 import tiktoken
 
 #GPT2 Parameters
-n_embeddings = 50257
-context_length = 256 #temporary for sample training
-embed_dim = 768
-num_transformer_layers = 12
-num_attention_heads = 12
-dropout_rate  = 0.1
+LLM_CONFIG={
+        "n_embeddings" : 50257,
+        "context_length" : 1024, 
+        "embed_dim" : 768,
+        "num_transformer_layers" : 12,
+        "num_attention_heads" : 12,
+        "dropout_rate"  : 0.1,
+        "qkv_bias":True
+
+}
 
 
 
 class BinayakArchitecture(nn.Module):
 
-    def __init__(self):
+    def __init__(self,LLM_CONFIG=LLM_CONFIG):
 
         super().__init__()
 
-        self.token_embedding = nn.Embedding(n_embeddings,embed_dim)
-        self.positional_embedding = nn.Embedding(context_length,embed_dim) 
+        self.token_embedding = nn.Embedding(LLM_CONFIG["n_embeddings"],LLM_CONFIG["embed_dim"])
+        self.positional_embedding = nn.Embedding(LLM_CONFIG["context_length"],LLM_CONFIG["embed_dim"]) 
         
+        self.LLM_CONFIG=LLM_CONFIG
 
 
         self.transformer_blocks = nn.Sequential(
-            *[Transformer() for _ in range(num_transformer_layers)]
+            *[Transformer(LLM_CONFIG["embed_dim"],LLM_CONFIG["dropout_rate"],LLM_CONFIG["context_length"],LLM_CONFIG["num_attention_heads"],LLM_CONFIG["qkv_bias"]) for _ in range(LLM_CONFIG["num_transformer_layers"])]
         )
-        self.layer_norm = LayerNorm(embed_dim)
+        self.layer_norm = LayerNorm(LLM_CONFIG["embed_dim"])
 
         self.out_head = nn.Linear(
-            embed_dim,n_embeddings,bias=False
+            LLM_CONFIG["embed_dim"],LLM_CONFIG["n_embeddings"],bias=False
         )
 
     def forward(self,in_idx):
@@ -64,7 +69,7 @@ class BinayakArchitecture(nn.Module):
 
         transformer_weights = sum(p.numel() for p in self.transformer_blocks.parameters())
 
-        print(f"Total number of weights of one transfomer block: {int(transformer_weights/num_transformer_layers)}")
+        print(f"Total number of weights of one transfomer block: {int(transformer_weights/self.LLM_CONFIG["num_transformer_layers"])}")
 
         print(f"Total number of weights in final layer norm: {sum(p.numel() for p in self.layer_norm.parameters())}")
 
@@ -73,7 +78,7 @@ class BinayakArchitecture(nn.Module):
         print(f"Total no of weights in single multihead attention instance: {mha_weight}")
 
 
-        single_head_weight = int(mha_weight/num_attention_heads)
+        single_head_weight = int(mha_weight/self.LLM_CONFIG["num_attention_heads"])
 
         print(f"Total no of weights in a single attention head: {single_head_weight}")
         
@@ -115,7 +120,7 @@ class GELU(nn.Module):
 
 class FeedForward(nn.Module):
 
-    def __init__(self):
+    def __init__(self,embed_dim):
         super().__init__()
 
         #first project embed space to 4 times apply gelu then reproject in same so to learn representation
@@ -130,7 +135,7 @@ class FeedForward(nn.Module):
 
 
 class Transformer(nn.Module):
-    def __init__(self):
+    def __init__(self,embed_dim,dropout_rate,context_length,num_attention_heads,qkv_bias=False):
         super().__init__()
 
         self.ln1 = LayerNorm(embed_dim)
@@ -139,9 +144,10 @@ class Transformer(nn.Module):
             d_out=embed_dim,
             context_length=context_length,
             dropout = dropout_rate,
-            num_heads= num_attention_heads
+            num_heads= num_attention_heads,
+            qkv_bias=qkv_bias
         )
-        self.ff = FeedForward()
+        self.ff = FeedForward(embed_dim)
         self.ln2 = LayerNorm(embed_dim)
         self.drop_residual = nn.Dropout(dropout_rate)
 
@@ -210,7 +216,7 @@ def generate_text(model,idx,max_new_tokens,context_size,temprature=0.0,top_k=Non
 
 
 def token_to_ids(tokenizer,token):
-    encoded = tokenizer.encode(token,allowed_special={"<|endoftext|>"})
+    encoded = tokenizer.encode(token)
     return torch.tensor(encoded).unsqueeze(0) #adding a dimension
 
 
@@ -238,7 +244,7 @@ if __name__ == "__main__":
         model=model,
         idx=token_to_ids(tokenizer,start),
         max_new_tokens=6,
-        context_size=context_length)
+        context_size=LLM_CONFIG["context_length"])
 
 
     print(ids_to_tokens(tokenizer,out))

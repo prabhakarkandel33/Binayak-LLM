@@ -4,6 +4,33 @@ import torch
 import tiktoken
 
 
+def train_val_loader(fname="dict.txt",train_size=0.9,max_length=llm.LLM_CONFIG["context_length"]):
+    with open(fname,"r",encoding="utf-8") as f:
+        raw_txt = f.read()
+
+    train_ratio = int(len(raw_txt) * train_size)
+    train_data = raw_txt[:train_ratio]
+    val_data = raw_txt[train_ratio:]
+    
+    train_loader = data_loader.create_dataloader(
+        train_data,
+        batch_size=2,
+        max_length=max_length,
+        stride = max_length,
+        shuffle=True,
+        num_workers=0
+    )
+
+    val_loader = data_loader.create_dataloader(
+       val_data,
+       batch_size=2,
+       max_length=max_length,
+       shuffle=False,
+       num_workers=0
+    )
+
+    return train_loader,val_loader
+
 
 def calc_loss_batch(input_batch,target_batch,model,device):
     input_batch = input_batch.to(device)
@@ -114,39 +141,8 @@ def train_model(model,train_loader,val_loader,
 
 
 if __name__ == "__main__":
-    train_size = 0.9
-
-    with open("dict.txt","r",encoding="utf-8") as f:
-        raw_txt = f.read()
-
-
-    train_ratio = int(len(raw_txt) * train_size)
-    train_data = raw_txt[:train_ratio]
-    val_data = raw_txt[train_ratio:]
-
-    tokenizer = tiktoken.get_encoding("gpt2")
-
-
-
-
-    train_loader = data_loader.create_dataloader(
-            train_data,
-            batch_size=2,
-            max_length=llm.context_length,
-            stride=llm.context_length,
-            drop_last=True,
-            shuffle=True,
-            num_workers=0
-    )
-    val_loader = data_loader.create_dataloader(
-            val_data,
-            batch_size=2,
-            max_length=llm.context_length,
-            stride=llm.context_length,
-            drop_last=False,
-            shuffle=False,
-            num_workers=0
-    )
+    
+    train_loader,val_loader = train_val_loader(max_length=256)
 
     
     torch.manual_seed(123)
@@ -158,9 +154,23 @@ if __name__ == "__main__":
         lr = 0.0004,weight_decay=0.1
     )
 
-    num_epochs = 10
+    num_epochs = 1
 
+    tokenizer = tiktoken.get_encoding("gpt2")
     train_losses,val_losses,tokens_seen = train_model(
         model,train_loader,val_loader,optimizer,device,
         num_epochs=num_epochs,eval_freq=5,eval_iter=5,
         start_context="Every effort moves you",tokenizer=tokenizer)
+    
+    choice = input("Save model state y/n?")
+
+    if choice == "y":
+
+        torch.save(
+            {"model_state_dict":model.state_dict(),
+            "optimizer_state_dict":optimizer.state_dict()
+             },
+            "model_state.pth"
+    )#saving the model
+
+        print("Model state saved at: model_state.pth")
