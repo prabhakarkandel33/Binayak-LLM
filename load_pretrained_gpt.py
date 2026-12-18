@@ -133,7 +133,7 @@ token_ids = llm.generate_text(
     gptBinayak,
     idx = llm.token_to_ids(tokenizer,"You are a helpful ai assistant now answer the user's question \n What is the capital of france?").to(device),
     max_new_tokens = 20,
-    context_size = llm.context_length,
+    context_size = llm.LLM_CONFIG["context_length"],
     top_k=20,
     temprature=1.2
 )

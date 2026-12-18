@@ -1,5 +1,5 @@
 #user set pythonpath=.. to use that import for using layernorm class
-
+#or run from ../ with uv run learning.
 
 import torch
 import llm
