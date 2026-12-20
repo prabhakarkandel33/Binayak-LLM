@@ -9,5 +9,5 @@ wheels/
 # Virtual environments
 .venv
 
-
+finedtuned_classification_binayak_model.pth
 gpt2/*

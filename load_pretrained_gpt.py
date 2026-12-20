@@ -6,16 +6,6 @@ import torch
 import tiktoken
 import llm_train
 
-#load pretrained weights
-settings,params = download_and_load_gpt2(
-        model_size="124M",models_dir="gpt2"
-)#idempotent command loads smol gpt 2 with weight tyed
-
-
-gptBinayak = llm.BinayakArchitecture()
-#old gpt architecture in modern llms bias term not there
-
-
 
 def assign(left,right):
     if left.shape != right.shape:
@@ -116,34 +106,43 @@ def load_weights_into_binayak(gptBinayak,params):
         gptBinayak.out_head.weight,params["wte"]) #weight typing used in gpt2 original
 
 
+if __name__ == "__main__":
+#load pretrained weights
+    settings,params = download_and_load_gpt2(
+        model_size="124M",models_dir="gpt2"
+    )#idempotent command loads smol gpt 2 with weight tyed
 
-load_weights_into_binayak(gptBinayak,params)
 
-gptBinayak.eval()
+    gptBinayak = llm.BinayakArchitecture()
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    load_weights_into_binayak(gptBinayak,params)
+
+    gptBinayak.eval()
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
             
-gptBinayak.to(device)
+    gptBinayak.to(device)
 
-torch.manual_seed(123)
-tokenizer = tiktoken.get_encoding("gpt2")
-token_ids = llm.generate_text(
-    gptBinayak,
-    idx = llm.token_to_ids(tokenizer,"You are a helpful ai assistant now answer the user's question \n What is the capital of france?").to(device),
+    torch.manual_seed(123)
+    tokenizer = tiktoken.get_encoding("gpt2")
+    token_ids = llm.generate_text(
+        gptBinayak,
+        idx = llm.token_to_ids(tokenizer,"You are a helpful ai assistant now answer the user's question \n What is the capital of france?").to(device),
     max_new_tokens = 20,
     context_size = llm.LLM_CONFIG["context_length"],
     top_k=20,
     temprature=1.2
-)
+    )
 
-print(f"Out from gpt: {llm.ids_to_tokens(tokenizer,token_ids)}")
+    print(f"Out from gpt: {llm.ids_to_tokens(tokenizer,token_ids)}")
     
 
 
 
-print("Sample training and val calculation on our dataset now")
+    print("Sample training and val calculation on our dataset now")
 
 
 
@@ -151,14 +150,14 @@ print("Sample training and val calculation on our dataset now")
 
 
 
-optimizer = torch.optim.AdamW(
-gptBinayak.parameters(),
-lr = 0.0004,weight_decay=0.1)
+    optimizer = torch.optim.AdamW(
+    gptBinayak.parameters(),
+    lr = 0.0004,weight_decay=0.1)
 
-num_epochs = 1
+    num_epochs = 1
 
-train_loader,val_loader = llm_train.train_val_loader(max_length=256)
-train_losses,val_losses,tokens_seen = llm_train.train_model(
+    train_loader,val_loader = llm_train.train_val_loader(max_length=256)
+    train_losses,val_losses,tokens_seen = llm_train.train_model(
         gptBinayak,train_loader,val_loader,optimizer,device,
         num_epochs=num_epochs,eval_freq=5,eval_iter=5,
         start_context="Every effort moves you",tokenizer=tokenizer)
