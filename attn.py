@@ -80,6 +80,25 @@ class MultiHeadAttention(CausalAttention):
         self.head_dim = d_out // num_heads #returns projection dimension to match output dimension
         self.out_proj = nn.Linear(d_out,d_out) #linear layer to combine outputs
 
+    def rope_encoding(self,x,head_dim,positions):
+    
+        assert head_dim % 2 == 0
+        
+        indices = torch.arange(0,head_dim,2,device=positions.device)
+
+        inv_freq = 10000 **(-indices.float()/head_dim)
+
+        angles = positions.float()[:,None] * inv_freq[None,:]
+
+          
+        first,second = x.float().chunk(2,dim=-1)
+
+        return torch.cat((
+            first*angles.cos() - second*angles.sin(),
+            first*angles.sin() + second*angles.cos()
+        ),
+            dim=-1
+        )
 
     def forward(self,x):
         b,num_tokens,d_in = x.shape
@@ -96,6 +115,11 @@ class MultiHeadAttention(CausalAttention):
         queries = queries.transpose(1,2)
         values = values.transpose(1,2)
 
+        #positions_calculations
+
+        positions = torch.arange(num_tokens,device=x.device)
+        queries = self.rope_encoding(queries,self.head_dim,positions)
+        keys = self.rope_encoding(keys,self.head_dim,positions)
 
         attn_scores = queries @ keys.transpose(2,3) #dot product for each head
         mask_bool = self.mask.bool()[:num_tokens,:num_tokens]
@@ -117,7 +141,7 @@ class MultiHeadAttention(CausalAttention):
         context_vec = self.out_proj(context_vec) #outward projection strictly not necessary but common
         return context_vec
 
-
+    
 
 
 
@@ -129,5 +153,5 @@ if __name__ == "__main__":
     batch = torch.stack((inputs,inputs),dim=0)
 
     batch_size,context_length,d_in = batch.shape
-    attn = MultiHeadAttention(d_in,d_out=2,context_length=context_length,dropout=0.0,num_heads=2)
+    attn = MultiHeadAttention(d_in,d_out=4,context_length=context_length,dropout=0.0,num_heads=2)
     print(attn(batch))
